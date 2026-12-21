@@ -48,11 +48,18 @@ def read_export(path: Path, *, base: Path) -> tuple[MemoryConversation, ...]:
     return tuple(MemoryConversation.model_validate(row) for row in rows)
 
 
-async def read_repository(repo: ThreadRepository, user: UserId) -> tuple[MemoryConversation, ...]:
+async def read_repository(
+    repo: ThreadRepository, user: UserId, *, thread_ids: tuple[UUID, ...] | None = None
+) -> tuple[MemoryConversation, ...]:
     """既存リポジトリの所有者確認とアクティブパスの復元を利用する。"""
     conversations = []
-    for summary in await repo.list_threads_by_user(user):
-        thread = await repo.get_thread_by_external_id(ThreadId(summary.external_id), user)
+    ids = (
+        thread_ids
+        if thread_ids is not None
+        else tuple(s.external_id for s in await repo.list_threads_by_user(user))
+    )
+    for external_id in ids:
+        thread = await repo.get_thread_by_external_id(ThreadId(external_id), user)
         if thread is None:
             raise ValueError("取得中にスレッドが参照できなくなりました。")
         messages = tuple(
